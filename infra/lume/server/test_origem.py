@@ -40,11 +40,15 @@ class Origem(unittest.TestCase):
         self.assertEqual({r["caminho"] for r in self.idx.buscar(q, origem="Pessoal")}, {"SSD/Atalaia Vip/a.jpg", "SSD/d.jpg"})
         self.assertEqual(len(self.idx.buscar(q)), 4)
 
-    def test_relevancia_primeiro_empate_mais_recente(self):
+    def test_empate_estavel_sem_priorizar_data(self):
         q = np.zeros(512, np.float32); q[0] = 1
         ids = [r["caminho"] for r in self.idx.buscar(q)]
-        # a,b,c têm a mesma nota (0.9): ordem por data decrescente; d (0.5) por último
-        self.assertEqual(ids, ["Drive/Hotel/b.jpg", "Drive/Hotel/c.jpg", "SSD/Atalaia Vip/a.jpg", "SSD/d.jpg"])
+        # a,b,c têm a mesma nota (0.9): ordem do índice; d (0.5) por último
+        self.assertEqual(ids, ["SSD/Atalaia Vip/a.jpg", "Drive/Hotel/b.jpg", "Drive/Hotel/c.jpg", "SSD/d.jpg"])
+
+    def test_precisao_antes_do_arredondamento(self):
+        notas = np.array([.9003, .9001, .9004, .9002])
+        self.assertEqual(self.idx.ordenar(notas).tolist(), [2, 0, 3, 1])
 
     def test_catalogo_recentes_primeiro_e_filtro(self):
         cat = Catalogo(self.idx)

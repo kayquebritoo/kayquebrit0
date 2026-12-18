@@ -40,20 +40,19 @@ class Conceitos:
         if re.search(r'\b(nao|sem|exceto)\b',q):return None
         return next((p for p in self.cfg['perfis'] if p['regex'].search(q)),None)
 
-    def buscar(self,idx,perfil,tipo='',pasta='',limite=60,de=None,ate=None,ajuste=None,origem=''):
+    def buscar(self,idx,perfil,tipo='',pasta='',limite=120,de=None,ate=None,ajuste=None,origem=''):
         chave=(id(idx),perfil['id'])
-        if chave not in self.cache:
+        if chave not in self.cache or len(self.cache[chave][0]) != len(idx.rows):
             target=idx.m@self.vetores[perfil['id']+'_alvo']
             rival=(idx.m@self.vetores[perfil['id']+'_alternativas'].T).max(axis=1)
             margem=target-rival
             # Escolha relativa entre descrições concorrentes, não probabilidade de presença.
-            ordem=np.argsort(-target)
             originais={identidade(r[3]) for r in idx.rows if r[4]=='video' and not eh_proxy(r[3])}
-            self.cache[chave]=(target,margem,ordem,originais)
-        score,margem,ordem,originais=self.cache[chave]
+            self.cache[chave]=(target,margem,originais)
+        score,margem,originais=self.cache[chave]
         if ajuste is not None:
             score=score+ajuste;margem=margem+ajuste
-        ordem=idx.ordenar(score)  # nota primeiro; empate → arquivo mais recente
+        ordem=idx.ordenar(score)
         vistos=set();out=[]
         for i in ordem:
             if margem[i]<=0:continue

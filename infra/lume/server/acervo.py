@@ -6,6 +6,7 @@
 
 O índice fica em ~/Acervo (banco + miniaturas). Os arquivos originais nunca são alterados.
 """
+from functools import lru_cache
 import argparse, hashlib, hmac, io, json, os, sqlite3, subprocess, sys, tempfile, threading, time, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -286,7 +287,6 @@ class Indice:
         self.rows = [(r[0], r[1], r[2], r[4], r[5], r[6]) for r in rows]
         self.m = np.frombuffer(b"".join(r[3] for r in rows), dtype=np.float16).reshape(len(rows), -1).astype(np.float32) if rows else np.zeros((0, 512), np.float32)
         self.pos = {r[0]: i for i, r in enumerate(self.rows)}
-        self.mods = np.array([r[5] or 0 for r in self.rows], dtype=np.float64)
         self.originais = {identidade(r[3]) for r in self.rows if r[4]=="video" and not eh_proxy(r[3])}
         self.casa_de = lambda aid: ""  # marcação de casa (acervo_marcacoes); o servidor liga
 
@@ -298,7 +298,6 @@ class Indice:
         self.rows = self.rows + novos
         self.m = m
         self.pos.update({r[0]: base + i for i, r in enumerate(novos)})
-        self.mods = np.concatenate([self.mods, np.full(len(novos), mod, dtype=np.float64)])
         self.tamanhos[aid] = tamanho; self.origem[aid] = origem
 
     def na_pasta(self, pasta, caminho, aid):
@@ -308,10 +307,10 @@ class Indice:
         return bool(casa) and normalizar(casa) == normalizar(pasta).strip()
 
     def ordenar(self, s):
-        """Relevância primeiro (nota arredondada a 3 casas, a mesma que o usuário vê); empate → arquivo mais recente."""
-        return np.lexsort((-self.mods, -np.round(s, 3)))
+        """Preserva a precisão da nota e a ordem do índice em empates exatos."""
+        return np.argsort(-s, kind="stable")
 
-    def buscar(self, vec, tipo="", pasta="", limite=60, de=None, ate=None, ajuste=None, origem="", notas=None):
+    def buscar(self, vec, tipo="", pasta="", limite=120, de=None, ate=None, ajuste=None, origem="", notas=None):
         """`notas` (opcional) substitui a semelhança com `vec`, ex.: semelhança com imagens de referência."""
         if not len(self.rows):
             return []
@@ -357,6 +356,8 @@ def servir(porta):
     print(f"{len(idx.rows)} quadros no índice.")
     from acervo_busca import MotorBusca, BuscaOcupada
     motor = MotorBusca()
+    # Apenas o vetor depende exclusivamente do texto. Filtros e votos são aplicados a cada busca.
+    vetor_texto = lru_cache(maxsize=256)(motor.buscar)
     from acervo_conceitos2 import Conceitos  # versão com ajuste por votos
     conceitos = Conceitos(Path(__file__).parent)
     catalogo = Catalogo(idx)
@@ -620,7 +621,7 @@ def servir(porta):
             elif u.path == '/catalogo':
                 try: offset=max(0,int(qs.get('offset','0')))
                 except ValueError: self._j({'erro':'Página inválida.'},400); return
-                self._j(catalogo.buscar(qs.get('t',''),qs.get('p',''),de,ate,offset,origem=origem))
+                self._j(catalogo.buscar(qs.get('t',''),qs.get('p',''),de,ate,offset,limite=24,origem=origem))
             elif u.path.startswith('/midia/'):
                 qid=u.path.rsplit('/',1)[-1]
                 if not qid.isdigit():self.send_error(404);return
@@ -685,7 +686,7 @@ def servir(porta):
                         resposta["referencias"] = 0
                         self._j(com_cardapio(resposta)); return
                     # prato do cardápio: busca pelo que aparece na foto (nome + ingredientes), não só pelo nome
-                    vec = np.asarray(motor.buscar(cardapio.descricao_visual(pid) if pid else texto), dtype=np.float32)
+                    vec = np.asarray(vetor_texto(cardapio.descricao_visual(pid) if pid else texto), dtype=np.float32)
                     if vec.shape != (512,) or not np.isfinite(vec).all():
                         raise ValueError("O motor retornou um vetor inválido.")
                     resultados = idx.buscar(vec, qs.get("t", ""), qs.get("p", ""), de=de, ate=ate, ajuste=reforco(ajuste), origem=origem)
