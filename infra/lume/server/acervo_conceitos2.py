@@ -57,6 +57,7 @@ class Conceitos:
         for i in ordem:
             if margem[i]<=0:continue
             qid,aid,seg,caminho,t,mod=idx.rows[i]
+            if aid in idx.videos_ocultos:continue
             if tipo and t!=tipo:continue
             if origem and idx.origem.get(aid)!=origem:continue
             if de is not None and mod<de:continue

@@ -9,6 +9,19 @@ def normalizar(texto):
     return ''.join(c for c in unicodedata.normalize('NFD',str(texto).casefold()) if unicodedata.category(c)!='Mn')
 
 
+# Lista positiva: na dúvida, não sugerir uma entrega como material de câmera.
+_EDITADO = re.compile(r'\b(?:editad[oa]s?|edicoes|edicao|edited|editing|edits?|export(?:s|acao|acoes|ad[oa]s?)?|renders?|renderizad[oa]s?|final(?:izad[oa]s?)?|finais|entregas?|aprovad[oa]s?|publicad[oa]s?|montage(?:m|ns)|montados?|cortes?|capcut|premiere|davinci|v\d+)\b')
+_BRUTO = re.compile(r'\b(?:brut[oa]s?|raw|originais|original|captacao|captacoes|footage|sem edicao|dcim)\b')
+_CAMERA = re.compile(r'(?:c|mvi|mov|vid|dsc|img|dji|gopr|gx|gh|p|pxl|a\d+ c) ?\d{4,}(?: \d+)*(?: proxy)?')
+
+def video_bruto(caminho):
+    partes = [re.sub(r'[^a-z0-9]+', ' ', normalizar(x)).strip()
+              for x in Path(caminho).with_suffix('').parts]
+    if not partes or any(_EDITADO.search(x.replace('sem edicao', '')) for x in partes):
+        return False
+    return bool(_CAMERA.fullmatch(partes[-1]) or any(_BRUTO.search(x) for x in partes))
+
+
 def intervalo(qs):
     valores=[]
     for campo in ['de','ate']:
@@ -27,6 +40,7 @@ class Catalogo:
         for r in idx.rows:grupos.setdefault(r[1],[]).append(r)
         self.total_indexados=len(grupos)
         arquivos=[sorted(rs,key=lambda r:r[2])[len(rs)//2] for rs in grupos.values()]
+        arquivos=[r for r in arquivos if r[4]!="video" or video_bruto(r[3])]
         originais={identidade(r[3]) for r in arquivos if r[4]=='video' and not eh_proxy(r[3])}
         self.arquivos=[r for r in arquivos if not (r[4]=='video' and eh_proxy(r[3]) and identidade(r[3]) in originais)]
         self.arquivos.sort(key=lambda r:(r[5],r[1]),reverse=True)
@@ -34,7 +48,7 @@ class Catalogo:
     def adicionar(self,idx,aid):
         """Arquivo recém-enviado aparece no topo do acervo (mais recente primeiro)."""
         rs=[r for r in idx.rows if r[1]==aid]
-        if not rs:return
+        if not rs or (rs[0][4]=="video" and not video_bruto(rs[0][3])):return
         self.arquivos.insert(0,sorted(rs,key=lambda r:r[2])[len(rs)//2]);self.total_indexados+=1
 
     def enriquecer(self,lista):

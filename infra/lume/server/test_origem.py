@@ -50,6 +50,19 @@ class Origem(unittest.TestCase):
         notas = np.array([.9003, .9001, .9004, .9002])
         self.assertEqual(self.idx.ordenar(notas).tolist(), [2, 0, 3, 1])
 
+    def test_videos_brutos(self):
+        from acervo_midias import video_bruto
+        for nome in ['Drive/Captações/praia.mp4','DCIM/IMG_1234.MOV','C0021.MP4','DJI_20261217_0001.MP4']:
+            self.assertTrue(video_bruto(nome),nome)
+        for nome in ['Editados/C0021.MP4','Brutos/Reel_final.mp4','Exportações/promo.mp4','video.mp4']:
+            self.assertFalse(video_bruto(nome),nome)
+
+    def test_editado_fora_da_busca_e_catalogo(self):
+        for aid, nome in [(5,"Editados/C0005.mp4"), (6,"Brutos/C0006.mp4")]:
+            self.idx.adicionar(aid,nome,"video",500,123,"Hotel",[(aid,0,vec(.99))])
+        self.assertEqual([r["id"] for r in self.idx.buscar(vec(.99),tipo="video")],[6])
+        self.assertEqual([r["id"] for r in Catalogo(self.idx).buscar(tipo="video")["resultados"]],[6])
+
     def test_catalogo_recentes_primeiro_e_filtro(self):
         cat = Catalogo(self.idx)
         self.assertEqual([r["caminho"] for r in cat.buscar()["resultados"]][0], "SSD/d.jpg")

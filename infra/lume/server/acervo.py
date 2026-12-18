@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import numpy as np
-from acervo_midias import Catalogo, intervalo, normalizar, servir_arquivo
+from acervo_midias import video_bruto, Catalogo, intervalo, normalizar, servir_arquivo
 from acervo_conceitos import identidade, eh_proxy
 from acervo_feedback import Feedback, chave
 from acervo_referencias import Referencias
@@ -287,6 +287,7 @@ class Indice:
         self.rows = [(r[0], r[1], r[2], r[4], r[5], r[6]) for r in rows]
         self.m = np.frombuffer(b"".join(r[3] for r in rows), dtype=np.float16).reshape(len(rows), -1).astype(np.float32) if rows else np.zeros((0, 512), np.float32)
         self.pos = {r[0]: i for i, r in enumerate(self.rows)}
+        self.videos_ocultos = {aid for aid,path in {r[1]:r[3] for r in self.rows if r[4]=="video"}.items() if not video_bruto(path)}
         self.originais = {identidade(r[3]) for r in self.rows if r[4]=="video" and not eh_proxy(r[3])}
         self.casa_de = lambda aid: ""  # marcação de casa (acervo_marcacoes); o servidor liga
 
@@ -298,6 +299,7 @@ class Indice:
         self.rows = self.rows + novos
         self.m = m
         self.pos.update({r[0]: base + i for i, r in enumerate(novos)})
+        if tipo=="video" and not video_bruto(caminho): self.videos_ocultos.add(aid)
         self.tamanhos[aid] = tamanho; self.origem[aid] = origem
 
     def na_pasta(self, pasta, caminho, aid):
@@ -320,6 +322,7 @@ class Indice:
         vistos, out = set(), []
         for i in ordem:
             qid, aid, seg, caminho, t, mod = self.rows[i]
+            if aid in self.videos_ocultos: continue
             if tipo and t != tipo: continue
             if pasta and not self.na_pasta(pasta, caminho, aid): continue
             if origem and self.origem.get(aid) != origem: continue
@@ -570,7 +573,7 @@ def servir(porta):
         def do_GET(self):
             u = urlparse(self.path); qs = {k: v[0] for k, v in parse_qs(u.query).items()}
             if u.path == "/health":
-                self._j({"ok": True}); return
+                self._j({"ok": True, "paginacao": 24}); return
             if u.path == "/entrar":
                 if entrada_valida(qs.get("e"), qs.get("s")):
                     self.send_response(302); self.send_header("Set-Cookie", f"{COOKIE}={nova_sessao()}; Path=/; Max-Age={SESSAO_SEG}; HttpOnly; Secure; SameSite=Lax")
