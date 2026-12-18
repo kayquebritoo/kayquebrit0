@@ -2,7 +2,7 @@
 import datetime,mimetypes,re,time,unicodedata
 from pathlib import Path
 from urllib.parse import quote
-from acervo_conceitos import identidade, eh_proxy
+from acervo_conceitos import eh_proxy
 
 
 def normalizar(texto):
@@ -12,13 +12,18 @@ def normalizar(texto):
 # Lista positiva: na dúvida, não sugerir uma entrega como material de câmera.
 _EDITADO = re.compile(r'\b(?:editad[oa]s?|edicoes|edicao|edited|editing|edits?|export(?:s|acao|acoes|ad[oa]s?)?|renders?|renderizad[oa]s?|final(?:izad[oa]s?)?|finais|entregas?|aprovad[oa]s?|publicad[oa]s?|montage(?:m|ns)|montados?|cortes?|capcut|premiere|davinci|v\d+)\b')
 _BRUTO = re.compile(r'\b(?:brut[oa]s?|raw|originais|original|captacao|captacoes|footage|sem edicao|dcim)\b')
-_CAMERA = re.compile(r'(?:c|mvi|mov|vid|dsc|img|dji|gopr|gx|gh|p|pxl|a\d+ c) ?\d{4,}(?: \d+)*(?: proxy)?')
+_CAMERA = re.compile(r'(?:c|mvi|mov|vid|dsc|img|dji|gopr|gx|gh|p|pxl|a\d+ c) ?\d{4,}(?: \d+)*')
+
+_MONTAGEM = re.compile(r'\b(?:com musica|musica|trilha|legendad[oa]s?|reels?|teaser|aftermovie|video pronto|versao final)\b')
 
 def video_bruto(caminho):
+    if eh_proxy(caminho):
+        return False
     partes = [re.sub(r'[^a-z0-9]+', ' ', normalizar(x)).strip()
               for x in Path(caminho).with_suffix('').parts]
     if not partes or any(_EDITADO.search(x.replace('sem edicao', '')) for x in partes):
         return False
+    if _MONTAGEM.search(partes[-1]): return False
     return bool(_CAMERA.fullmatch(partes[-1]) or any(_BRUTO.search(x) for x in partes))
 
 
@@ -41,8 +46,7 @@ class Catalogo:
         self.total_indexados=len(grupos)
         arquivos=[sorted(rs,key=lambda r:r[2])[len(rs)//2] for rs in grupos.values()]
         arquivos=[r for r in arquivos if r[4]!="video" or video_bruto(r[3])]
-        originais={identidade(r[3]) for r in arquivos if r[4]=='video' and not eh_proxy(r[3])}
-        self.arquivos=[r for r in arquivos if not (r[4]=='video' and eh_proxy(r[3]) and identidade(r[3]) in originais)]
+        self.arquivos=arquivos
         self.arquivos.sort(key=lambda r:(r[5],r[1]),reverse=True)
 
     def adicionar(self,idx,aid):

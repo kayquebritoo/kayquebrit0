@@ -8,16 +8,16 @@ def normalizar(texto):
     return ''.join(c for c in unicodedata.normalize('NFD',texto.casefold()) if unicodedata.category(c)!='Mn')
 
 
-def identidade(caminho):
-    p=Path(caminho)
-    partes=[unicodedata.normalize('NFC',x).casefold() for x in p.parent.parts if x.casefold() not in {'proxy','proxies'}]
-    stem=re.sub(r'(?i)[_-]proxy$','',p.stem)
-    return '/'.join(partes)+'/'+unicodedata.normalize('NFC',stem).casefold()
+_PROXY = re.compile(
+    r'(?<![a-z0-9])(?:prox(?:y|ies|ys|i)(?:\d+)?|lrv|low[ _-]?(?:res|resolution)|'
+    r'baixa[ _-]?(?:resolucao|qualidade)|(?:144|240|360|480|540|576|720)p)(?![a-z0-9])'
+    r'|proxy(?=\.[a-z0-9]+$)|(?:^|/)C\d{4}S\d{2}\.mp4$',
+    re.I,
+)
 
 
 def eh_proxy(caminho):
-    p=Path(caminho)
-    return any(x.casefold() in {'proxy','proxies'} for x in p.parent.parts) or bool(re.search(r'(?i)[_-]proxy$',p.stem))
+    return bool(_PROXY.search(normalizar(str(caminho))))
 
 
 class Conceitos:
@@ -48,19 +48,17 @@ class Conceitos:
             margem=target-rival
             # Escolha relativa entre descrições concorrentes, não probabilidade de presença.
             ordem=np.argsort(-target)
-            originais={identidade(r[3]) for r in idx.rows if r[4]=='video' and not eh_proxy(r[3])}
-            self.cache[chave]=(target,margem,ordem,originais)
-        score,margem,ordem,originais=self.cache[chave]
+            self.cache[chave]=(target,margem,ordem)
+        score,margem,ordem=self.cache[chave]
         vistos=set();out=[]
         for i in ordem:
             if margem[i]<=0:continue
             qid,aid,seg,caminho,t,mod=idx.rows[i]
+            if aid in idx.videos_ocultos:continue
             if tipo and t!=tipo:continue
             if de is not None and mod<de:continue
             if ate is not None and mod>ate:continue
             if pasta and normalizar(pasta) not in normalizar(caminho):continue
-            key=identidade(caminho)
-            if eh_proxy(caminho) and key in originais:continue
             if aid in vistos:continue
             vistos.add(aid)
             import time

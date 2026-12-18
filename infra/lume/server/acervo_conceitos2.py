@@ -8,18 +8,6 @@ def normalizar(texto):
     return ''.join(c for c in unicodedata.normalize('NFD',texto.casefold()) if unicodedata.category(c)!='Mn')
 
 
-def identidade(caminho):
-    p=Path(caminho)
-    partes=[unicodedata.normalize('NFC',x).casefold() for x in p.parent.parts if x.casefold() not in {'proxy','proxies'}]
-    stem=re.sub(r'(?i)[_-]proxy$','',p.stem)
-    return '/'.join(partes)+'/'+unicodedata.normalize('NFC',stem).casefold()
-
-
-def eh_proxy(caminho):
-    p=Path(caminho)
-    return any(x.casefold() in {'proxy','proxies'} for x in p.parent.parts) or bool(re.search(r'(?i)[_-]proxy$',p.stem))
-
-
 class Conceitos:
     def __init__(self,pasta):
         pasta=Path(pasta);raw=(pasta/'conceitos.json').read_bytes();self.cfg=json.loads(raw)
@@ -47,9 +35,8 @@ class Conceitos:
             rival=(idx.m@self.vetores[perfil['id']+'_alternativas'].T).max(axis=1)
             margem=target-rival
             # Escolha relativa entre descrições concorrentes, não probabilidade de presença.
-            originais={identidade(r[3]) for r in idx.rows if r[4]=='video' and not eh_proxy(r[3])}
-            self.cache[chave]=(target,margem,originais)
-        score,margem,originais=self.cache[chave]
+            self.cache[chave]=(target,margem)
+        score,margem=self.cache[chave]
         if ajuste is not None:
             score=score+ajuste;margem=margem+ajuste
         ordem=idx.ordenar(score)
@@ -63,8 +50,6 @@ class Conceitos:
             if de is not None and mod<de:continue
             if ate is not None and mod>ate:continue
             if pasta and not idx.na_pasta(pasta,caminho,aid):continue
-            key=identidade(caminho)
-            if eh_proxy(caminho) and key in originais:continue
             if aid in vistos:continue
             vistos.add(aid)
             import time

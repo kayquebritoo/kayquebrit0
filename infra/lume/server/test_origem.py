@@ -63,6 +63,18 @@ class Origem(unittest.TestCase):
         self.assertEqual([r["id"] for r in self.idx.buscar(vec(.99),tipo="video")],[6])
         self.assertEqual([r["id"] for r in Catalogo(self.idx).buscar(tipo="video")["resultados"]],[6])
 
+    def test_pizza_sem_montagem_ou_proxy_mesmo_sem_original(self):
+        nomes = ["Praca-16-07-musica.mp4","C1000_Proxy.MOV","Proxies/C1001.MP4",
+                 "Proxy 720p/C1002.mp4","C1003S03.MP4","C1004-540p.mp4",
+                 "C1005 (proxy).mov","C1006_lowres.mp4","C1007.MP4"]
+        cat = Catalogo(self.idx)
+        for aid,nome in enumerate(nomes,10):
+            self.idx.adicionar(aid,"Drive/Captações/"+nome,"video",500,123,"Hotel",[(aid,0,vec(.9))])
+            cat.adicionar(self.idx,aid)
+        for lista in [self.idx.buscar(vec(.9),tipo="video"),cat.buscar(tipo="video")["resultados"],
+                      Catalogo(self.idx).buscar(tipo="video")["resultados"]]:
+            self.assertEqual([r["id"] for r in lista],[18])
+
     def test_catalogo_recentes_primeiro_e_filtro(self):
         cat = Catalogo(self.idx)
         self.assertEqual([r["caminho"] for r in cat.buscar()["resultados"]][0], "SSD/d.jpg")

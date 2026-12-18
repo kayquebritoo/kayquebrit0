@@ -14,7 +14,6 @@ from urllib.parse import parse_qs, urlparse
 
 import numpy as np
 from acervo_midias import video_bruto, Catalogo, intervalo, normalizar, servir_arquivo
-from acervo_conceitos import identidade, eh_proxy
 from acervo_feedback import Feedback, chave
 from acervo_referencias import Referencias
 import acervo_entregas
@@ -288,7 +287,6 @@ class Indice:
         self.m = np.frombuffer(b"".join(r[3] for r in rows), dtype=np.float16).reshape(len(rows), -1).astype(np.float32) if rows else np.zeros((0, 512), np.float32)
         self.pos = {r[0]: i for i, r in enumerate(self.rows)}
         self.videos_ocultos = {aid for aid,path in {r[1]:r[3] for r in self.rows if r[4]=="video"}.items() if not video_bruto(path)}
-        self.originais = {identidade(r[3]) for r in self.rows if r[4]=="video" and not eh_proxy(r[3])}
         self.casa_de = lambda aid: ""  # marcação de casa (acervo_marcacoes); o servidor liga
 
     def adicionar(self, aid, caminho, tipo, mod, tamanho, origem, quadros):
@@ -328,7 +326,6 @@ class Indice:
             if origem and self.origem.get(aid) != origem: continue
             if de is not None and mod < de: continue
             if ate is not None and mod > ate: continue
-            if t=="video" and eh_proxy(caminho) and identidade(caminho) in self.originais: continue
             if aid in vistos: continue  # um resultado por arquivo (o melhor quadro)
             vistos.add(aid)
             out.append({"id": qid, "caminho": caminho, "tipo": t, "segundo": seg, "data": time.strftime("%d/%m/%Y", time.localtime(mod)), "nota": round(float(s[i]), 3)})
@@ -573,7 +570,7 @@ def servir(porta):
         def do_GET(self):
             u = urlparse(self.path); qs = {k: v[0] for k, v in parse_qs(u.query).items()}
             if u.path == "/health":
-                self._j({"ok": True, "paginacao": 24}); return
+                self._j({"ok": True, "paginacao": 24, "sem_proxy": True}); return
             if u.path == "/entrar":
                 if entrada_valida(qs.get("e"), qs.get("s")):
                     self.send_response(302); self.send_header("Set-Cookie", f"{COOKIE}={nova_sessao()}; Path=/; Max-Age={SESSAO_SEG}; HttpOnly; Secure; SameSite=Lax")
